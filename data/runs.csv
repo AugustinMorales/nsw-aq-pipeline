@@ -74,3 +74,4 @@ run_at,status,window_start,window_end_exclusive,sites_requested,records_fetched,
 2026-11-29T07:40:04Z,success,2026-11-29,2026-11-30,58,6384,3611,0,911,1862,0,1638,0,1973,1135.0,
 2026-11-29T17:57:35Z,partial,2026-11-29,2026-12-01,58,11328,5360,0,1012,4956,1,2247,0,3113,1090.7,"1 request(s) failed; first: PM2.5, sites 15-760 (30): get_Observations failed after 3 attempts: HTTP 502: The specified CGI application encountered an error and the server terminated the process."
 2026-11-30T00:26:12Z,partial,2026-11-29,2026-12-01,58,8736,3507,0,2681,2548,4,713,0,2794,1557.9,"4 request(s) failed; first: PM2.5, sites 15-760 (30): get_Observations failed after 3 attempts: HTTP 502: The specified CGI application encountered an error and the server terminated the process."
+2026-11-30T13:56:37Z,no_data,2026-11-30,2026-12-01,0,0,0,0,0,0,0,0,0,0,1.0,No valid measurements in the requested window
