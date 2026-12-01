@@ -212,3 +212,31 @@ def test_station_list_is_written(tmp_path):
     assert rows["nsw-39"]["region"] == "Sydney East"
     assert rows["nsw-1107"]["region"] == "Research Monitoring"  # trailing space trimmed
     assert "nsw-805" not in rows
+
+
+def test_empty_lookup_after_midnight_requests_all_sites(tmp_path, monkeypatch):
+    # Just after midnight AEST the latest hour has no records; this used to
+    # make the pipeline request no sites at all (runs of 10, 24 and 30 Nov).
+    monkeypatch.setattr(client, "fetch_latest", lambda **kw: ([], "[]"))
+    fetch_sites, fetch_obs, requests = fake_sources()
+    summary = run(now=SAMPLE_FETCHED_AT, data_dir=tmp_path / "data", raw_dir=tmp_path / "raw",
+                  fetch_sites=fetch_sites, fetch_observations=fetch_obs)
+    assert summary["status"] == "success"
+    assert summary["sites_requested"] == 121
+    assert requests[0][3] is None  # no per-pollutant filter: every site is asked
+
+
+def test_partial_run_is_a_warning_not_a_failure(monkeypatch, capsys):
+    from nsw_pipeline import run as run_module
+    monkeypatch.setattr(run_module, "run", lambda: {"status": "partial", "error": "1 request(s) failed"})
+    assert run_module.main() == 0
+    assert "::warning title=Partial run::1 request(s) failed" in capsys.readouterr().out
+    for status in ("failed", "no_data"):
+        monkeypatch.setattr(run_module, "run", lambda s=status: {"status": s, "error": "x"})
+        assert run_module.main() == 1
+
+
+def test_default_lookback_covers_a_slow_schedule():
+    from nsw_pipeline.run import LOOKBACK_HOURS
+    # GitHub's "every 3 hours" schedule ran up to 13.5 hours apart in November
+    assert LOOKBACK_HOURS >= 24

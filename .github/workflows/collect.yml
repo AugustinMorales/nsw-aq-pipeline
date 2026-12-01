@@ -2,7 +2,8 @@ name: Collect NSW air quality data
 
 on:
   schedule:
-    # Every 3 hours at 23 minutes past (UTC). Each run fetches the last 12 hours,
+    # Every 3 hours at 23 minutes past (UTC); GitHub often starts it later.
+    # Each run fetches the last 24 hours,
     # so a delayed or failed run is filled in by the next one.
     - cron: "23 */3 * * *"
   workflow_dispatch: # allows running it by hand from the Actions tab

@@ -6,7 +6,8 @@ run is filled in by the next one, and duplicates are merged away by
 storage. Every run, successful or not, adds a row to data/runs.csv.
 
 Usage: python -m nsw_pipeline.run
-Exit code is 0 on success and 1 on failure, so a scheduler can flag it.
+Exit code is 0 on success or a partial run (some requests failed but data was
+stored) and 1 on failure or no data, so a scheduler can flag it.
 """
 import gzip
 import logging
@@ -17,7 +18,9 @@ from pathlib import Path
 
 from . import client, normalize, storage
 
-LOOKBACK_HOURS = 12  # runs are every 3 hours, so each hour gets about 4 chances
+# GitHub starts the "every 3 hours" schedule only every 6-14 hours in practice
+# (median 9 h in November), so a 24-hour lookback gives each hour 2-4 chances.
+LOOKBACK_HOURS = 24
 DATA_DIR = Path("data")
 RAW_DIR = Path("raw") / "runs"
 
@@ -73,8 +76,13 @@ def run(now=None, data_dir=DATA_DIR, raw_dir=RAW_DIR, lookback_hours=LOOKBACK_HO
         except client.FetchError as err:
             log.warning("Could not look up which sites measure what (%s); requesting all sites", err)
             by_param = None
-        requested = (len(site_ids) if by_param is None
-                     else len(set().union(*by_param.values())) if by_param else 0)
+        if by_param is not None and not by_param:
+            # Just after midnight in Sydney the "latest hour" is empty, because
+            # the new day has no data yet. An empty lookup says nothing about
+            # which sites measure what, so ask every site instead of none.
+            log.warning("The latest-hour lookup listed no sites; requesting all sites")
+            by_param = None
+        requested = len(site_ids) if by_param is None else len(set().union(*by_param.values()))
 
         start, end_exclusive = request_window(now, lookback_hours)
         summary.update(window_start=start.isoformat(),
@@ -142,7 +150,11 @@ def main():
                         "new", "updated", "unchanged", "duration_s") if k in summary))
     if summary["error"]:
         log.error(summary["error"])
-    return 0 if summary["status"] == "success" else 1
+    if summary["status"] == "partial":
+        # Data was stored and later runs usually fill the gap, so this is a
+        # warning on GitHub (shown on the run page), not a failed run.
+        print(f"::warning title=Partial run::{summary['error']}")
+    return 0 if summary["status"] in ("success", "partial") else 1
 
 
 if __name__ == "__main__":

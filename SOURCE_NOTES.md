@@ -69,7 +69,7 @@ Pollutant records (hourly averages only):
 
 ## 6. Still to confirm against the live API
 
-- **Large requests time out.** On 2026-11-04, one request for all six pollutants at 121 sites over two days got no response within 90 seconds. Split into one pollutant and 30 sites at a time, the same data took 30 requests and 890 seconds; busy Sydney batches took 50–114 seconds each, with PM10 and PM2.5 slowest and CO fastest. Batches of rural sites returned nothing, because those sites don't measure these pollutants. The pipeline now uses batches of 15, asks only the sites that report each pollutant in the latest hour, and looks back 12 hours instead of 24. Per-request timings are logged so `SITES_PER_REQUEST` in `nsw_pipeline/client.py` can be tuned.
+- **Large requests time out.** On 2026-11-04, one request for all six pollutants at 121 sites over two days got no response within 90 seconds. Split into one pollutant and 30 sites at a time, the same data took 30 requests and 890 seconds; busy Sydney batches took 50–114 seconds each, with PM10 and PM2.5 slowest and CO fastest. Batches of rural sites returned nothing, because those sites don't measure these pollutants. The pipeline now uses batches of 15, asks only the sites that report each pollutant in the latest hour, and looks back 12 hours instead of 24 (raised back to 24 on 2026-11-30, see section 8). Per-request timings are logged so `SITES_PER_REQUEST` in `nsw_pipeline/client.py` can be tuned.
 - **Requests return future hours.** The API takes whole dates, so a request that includes today returns all 24 of today's hours, with blank values for hours that haven't happened. In the 2026-11-04 run these were 4,352 of the 5,686 records first logged as `missing_value`. They are now skipped. The other 1,334 were genuinely missing readings (about 15% of past hourly slots).
 - Whether the API allows requests from GitHub Actions servers. The first manual workflow run will show this.
 
@@ -82,3 +82,9 @@ Two runs 23 minutes apart on 2026-11-04 (raw responses `20261104T230304Z` and `2
 - The first run also had blanks (465 before a later reading in the same series) that the second run filled in.
 
 **Conclusion:** the API intermittently leaves out readings it has. The pipeline therefore treats a blank as "not available in this response" rather than a rejected record, never lets a blank overwrite a stored value, and relies on the overlapping lookback (each hour is requested by about four runs) to fill gaps. Combining just these two runs filled 96.8% of hourly slots. The monitoring report tracks this completeness figure over the month.
+
+## 8. Findings from the first four weeks (to 2026-11-30)
+
+- **The latest-hour lookup is empty just after midnight AEST.** Three runs (2026-11-10, 11-24 and 11-30, each between 13:50 and 15:00 UTC, which is midnight to 1 am AEST) requested no sites and stored nothing, because the lookup used to choose sites returned no records for the new day. The pipeline now asks every site when the lookup is empty.
+- **The NSW server sometimes returns HTTP 502** ("The specified CGI application encountered an error and the server terminated the process"), mostly on PM2.5 and PM10 requests for the busy Sydney batches. The affected runs stored the rest of their data and were marked `partial`; later runs refill the hours. Partial runs are now a warning on GitHub rather than a failed run.
+- **GitHub's schedule is much slower than requested.** The workflow asks for a run every 3 hours, but runs started every 5.6 to 13.5 hours (median 8.9). With a 12-hour lookback each hour had only 1–2 chances, and completeness fell from 97% in the first days to 90.9%. The lookback is now 24 hours.

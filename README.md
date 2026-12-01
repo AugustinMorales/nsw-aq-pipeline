@@ -24,7 +24,7 @@ See [SOURCE_NOTES.md](SOURCE_NOTES.md) for the full source notes and the field m
 
 Each run:
 
-1. **Fetches** the site list, then the latest hour of data for every site (one quick request) to see which sites measure which pollutants. It then requests the last 12 hours of hourly averages, one pollutant and 30 sites at a time, asking only the sites that measure that pollutant (about 12 requests). One request for everything is too slow for the NSW server. Network errors, timeouts, and server errors are retried up to 3 times with increasing waits. If a piece still fails, the rest of the run continues and the run is marked `partial`; the next run's lookback usually fills the gap. The run stops starting new requests after 25 minutes.
+1. **Fetches** the site list, then the latest hour of data for every site (one quick request) to see which sites measure which pollutants. It then requests the last 24 hours of hourly averages, one pollutant and 30 sites at a time, asking only the sites that measure that pollutant (about 12 requests). Just after midnight in Sydney the latest-hour lookup is empty, so it asks every site instead. One request for everything is too slow for the NSW server. Network errors, timeouts, and server errors are retried up to 3 times with increasing waits. If a piece still fails, the rest of the run continues and the run is marked `partial` (a warning on GitHub, not a failure); the next run's lookback usually fills the gap. The run stops starting new requests after 25 minutes.
 2. **Saves the raw responses** (gzipped) so any run can be investigated or reprocessed.
 3. **Normalizes** each record to OpenAQ concepts: location, pollutant, value, unit, and UTC time period. NSW times are AEST (UTC+10) all year, and gases are converted from pphm to ppm.
 4. **Validates** each record and sorts it into one of three groups:
@@ -37,7 +37,7 @@ Each run:
 
 The monitoring report's **completeness** figure shows how many hourly slots are filled for each station and pollutant, from its first to its last stored hour. It measures how well the repeated runs make up for incomplete API responses.
 
-On GitHub, the [collect workflow](.github/workflows/collect.yml) runs this every 3 hours and commits the new data. Because each run looks back 12 hours, every hour gets about four chances to be collected, so a late or failed run is filled in by the next one.
+On GitHub, the [collect workflow](.github/workflows/collect.yml) is scheduled every 3 hours and commits the new data. In practice GitHub starts scheduled runs every 6–14 hours (median 9 in November), so each run looks back 24 hours, giving every hour 2–4 chances to be collected; a late or failed run is filled in by the next one.
 
 ### Validation rules
 

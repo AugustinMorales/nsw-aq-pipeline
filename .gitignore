@@ -6,3 +6,4 @@ __pycache__/
 # Raw responses from pipeline runs. Locally these are only for debugging;
 # on GitHub they are kept as workflow artifacts instead of being committed.
 raw/runs/
+desktop.ini
