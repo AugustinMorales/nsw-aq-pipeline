@@ -41,7 +41,10 @@ def load_all():
     if locations is None:
         locations = data.locations_from_measurements(measurements)
     runs = data.read_csv("runs.csv")
-    return measurements, locations, runs
+    # Worked out once per data refresh, not on every click: neither depends on the filters
+    health = data.pipeline_health(runs, measurements)
+    reporting_ids = set(measurements["location_id"])
+    return measurements, locations, runs, health, reporting_ids
 
 
 def fmt_time(ts):
@@ -71,7 +74,7 @@ def style(fig, height):
 # ---------------------------------------------------------------- data
 
 try:
-    measurements, locations, runs = load_all()
+    measurements, locations, runs, health, reporting_ids = load_all()
 except Exception as err:  # network or file problem: say so instead of crashing
     st.error(f"Couldn't load the data ({type(err).__name__}: {err}). Try again in a few minutes.")
     st.stop()
@@ -114,7 +117,6 @@ if df.empty:
 snapshot = data.latest_snapshot(df)
 by_station = data.last_24h_by_station(last_day, locations)
 full_days = by_station[by_station["hours"] >= data.MIN_HOURS_PER_DAY]
-health = data.pipeline_health(runs, measurements)
 
 # ---------------------------------------------------------------- headline numbers
 
@@ -122,7 +124,7 @@ k1, k2, k3, k4 = st.columns(4)
 hour, mean, n_stations = snapshot
 k1.metric(f"Latest hourly average, {label}", f"{mean:.1f} {unit}", border=True,
           help=f"Average across reporting stations for the hour starting {fmt_time(hour)}.")
-k2.metric("Stations reporting", f"{n_stations} of {len(station_ids & set(measurements['location_id']))}",
+k2.metric("Stations reporting", f"{n_stations} of {len(station_ids & reporting_ids)}",
           border=True, help="Stations with a reading in the latest hour.")
 if guideline is not None:
     over = int((full_days["mean"] > guideline).sum())

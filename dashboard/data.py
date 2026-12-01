@@ -22,7 +22,7 @@ import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
-from nsw_pipeline.report import completeness  # noqa: E402  (reuse the pipeline's own measure)
+from nsw_pipeline.report import completeness  # noqa: E402,F401  (tests check fast_completeness matches it)
 
 LOCAL_TZ = "Australia/Sydney"
 SYDNEY = "Greater Sydney"
@@ -193,6 +193,23 @@ def last_24h_by_station(df, locations):
     return out.merge(coords, on="location_id", how="left").sort_values("mean", ascending=False)
 
 
+def fast_completeness(measurements):
+    """(filled, expected) hourly slots, the same measure as the pipeline's
+    report (nsw_pipeline.report.completeness), computed with pandas.
+
+    The report's version loops over rows in Python, which took about 3 s for a
+    month of data, and much longer on Render's small free server. This gives
+    identical numbers in a few milliseconds.
+    """
+    if measurements.empty:
+        return 0, 0
+    per_series = (measurements.drop_duplicates(["location_id", "parameter", "datetime_to"])
+                  .groupby(["location_id", "parameter"])["datetime_to"]
+                  .agg(["min", "max", "count"]))
+    spans = (per_series["max"] - per_series["min"]) // pd.Timedelta(hours=1) + 1
+    return int(per_series["count"].sum()), int(spans.sum())
+
+
 def pipeline_health(runs, measurements):
     """Summary numbers for the pipeline status panel."""
     if runs is None or runs.empty:
@@ -200,8 +217,7 @@ def pipeline_health(runs, measurements):
     runs = runs.copy()
     runs["run_at"] = pd.to_datetime(runs["run_at"], utc=True)
     ok = runs[runs["status"] == "success"]
-    rows = measurements.assign(datetime_to=measurements["datetime_to"].dt.strftime("%Y-%m-%dT%H:%M:%SZ"))
-    filled, expected = completeness(rows.to_dict("records")) if len(rows) else (0, 0)
+    filled, expected = fast_completeness(measurements)
     return {
         "runs": len(runs),
         "succeeded": len(ok),

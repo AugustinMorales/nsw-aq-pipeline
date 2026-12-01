@@ -222,3 +222,38 @@ def test_health_with_no_successful_runs():
     runs = pd.DataFrame([{"run_at": "2026-11-30T13:56:37Z", "status": "no_data"}])
     health = data.pipeline_health(runs, data.empty_measurements())
     assert (health["succeeded"], health["last_success"], health["completeness"]) == (0, None, None)
+
+
+# ---------------------------------------------------------------- fast completeness
+
+def test_fast_completeness_matches_the_pipeline_report():
+    # The dashboard's pandas version must give exactly the report's numbers
+    specs = [("nsw-39", "R", "pm25", 1.0, "2026-11-04T01:00:00Z"),
+             ("nsw-39", "R", "pm25", 1.0, "2026-11-04T04:00:00Z"),   # 2-hour gap
+             ("nsw-39", "R", "pm25", 1.0, "2026-11-04T04:00:00Z"),   # duplicate row
+             ("nsw-39", "R", "no2", 1.0, "2026-11-04T02:00:00Z"),
+             ("nsw-15", "A", "co", 1.0, "2026-11-04T02:00:00Z")]
+    df = data.prepare_measurements(rows(*specs))
+    as_report_rows = [{"location_id": l, "parameter": p, "datetime_to": t} for l, _, p, _, t in specs]
+    assert data.fast_completeness(df) == data.completeness(as_report_rows) == (4, 6)
+
+
+def test_fast_completeness_on_real_runs(tmp_path):
+    import gzip
+    import json
+    from datetime import datetime, timezone
+    from nsw_pipeline.run import run
+    fixtures = Path(__file__).parent / "fixtures"
+    sites = load("sites.json")
+    for name, when in [("run1_20261104T230304Z", datetime(2026, 11, 4, 23, 3, 4, tzinfo=timezone.utc)),
+                       ("run2_20261104T232618Z", datetime(2026, 11, 4, 23, 26, 18, tzinfo=timezone.utc))]:
+        with gzip.open(fixtures / "nov4" / f"{name}_observations.json.gz", "rt", encoding="utf-8") as f:
+            obs = json.load(f)
+        run(now=when, data_dir=tmp_path, raw_dir=tmp_path / "raw", fetch_sites=lambda: (sites, "[]"),
+            fetch_latest=lambda o=obs: (o, "[]"), fetch_observations=lambda *a, o=obs, **k: (o, "[]", []))
+    df = data.load_measurements(3, source=str(tmp_path), today=date(2026, 11, 5))
+    assert data.fast_completeness(df) == data.completeness(storage.read_measurements(tmp_path)) == (7576, 7827)
+
+
+def test_fast_completeness_empty():
+    assert data.fast_completeness(data.empty_measurements()) == (0, 0)
