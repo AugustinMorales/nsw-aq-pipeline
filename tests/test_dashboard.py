@@ -123,3 +123,102 @@ def test_no_data_gives_empty_frames():
 ])
 def test_display_names(raw, expected):
     assert data.display_name(raw) == expected
+
+
+# ---------------------------------------------------------------- loading over HTTP
+# The deployed dashboard reads the CSVs from GitHub (DATA_BASE_URL). These tests
+# serve a folder from a small local web server to stand in for GitHub.
+
+import functools  # noqa: E402
+import threading  # noqa: E402
+import urllib.error  # noqa: E402
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+
+
+class _Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if "server-error" in self.path:
+            self.send_error(500, "Internal Server Error")
+        else:
+            super().do_GET()
+
+    def log_message(self, *args):  # keep test output quiet
+        pass
+
+
+@pytest.fixture
+def web_data(tmp_path, monkeypatch):
+    """Pipeline output from the saved sample, served at http://127.0.0.1:<port>/data."""
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
+    monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")
+    data_dir = tmp_path / "data"
+    accepted, _, _ = normalize.normalize(
+        load("observations_current.json"), load("sites.json"),
+        pd.Timestamp("2026-10-31T22:08:15Z").to_pydatetime())
+    storage.upsert_measurements(accepted, data_dir)
+    storage.write_locations(normalize.location_rows(normalize.build_locations(load("sites.json"))), data_dir)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(_Handler, directory=str(tmp_path)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}/data"
+    server.shutdown()
+
+
+def test_reads_csv_over_http(web_data):
+    locs = data.read_csv("locations.csv", source=web_data)
+    assert len(locs) == 121 and "region" in locs.columns
+
+
+def test_missing_file_over_http_is_none(web_data):
+    assert data.read_csv("runs.csv", source=web_data) is None
+
+
+def test_server_error_is_raised_not_hidden(web_data):
+    with pytest.raises(urllib.error.HTTPError):
+        data.read_csv("server-error.csv", source=web_data)
+
+
+def test_loads_measurements_over_http_skipping_missing_days(web_data):
+    df = data.load_measurements(5, source=web_data, today=date(2026, 11, 2))
+    assert len(df) == 241  # only 31 Oct exists; the other days are skipped
+
+
+def test_data_source_setting(monkeypatch):
+    monkeypatch.setenv("DATA_BASE_URL", "https://example.org/data/")
+    assert data.data_source() == "https://example.org/data"
+    monkeypatch.delenv("DATA_BASE_URL")
+    assert data.data_source().endswith("data")
+
+
+# ---------------------------------------------------------------- filters and empty cases
+
+def test_region_filters(locations):
+    everything = data.station_ids_in(data.ALL_NSW, locations)
+    illawarra = data.station_ids_in("Illawarra", locations)
+    assert len(everything) == 121
+    assert "nsw-500" in illawarra and "nsw-39" not in illawarra
+    assert illawarra < everything
+
+
+def test_select_by_pollutant_station_and_time():
+    df = data.prepare_measurements(rows(
+        ("a", "A", "pm25", 1.0, "2026-11-04T01:00:00Z"),
+        ("a", "A", "pm25", 2.0, "2026-11-04T05:00:00Z"),
+        ("a", "A", "pm10", 3.0, "2026-11-04T05:00:00Z"),
+        ("b", "B", "pm25", 4.0, "2026-11-04T05:00:00Z"),
+    ))
+    out = data.select(df, "pm25", {"a"}, since=pd.Timestamp("2026-11-04T02:00:00Z"))
+    assert list(out["value"]) == [2.0]
+
+
+def test_empty_inputs_give_empty_results(locations):
+    empty = data.empty_measurements()
+    assert data.daily_station_means(empty).empty
+    assert data.last_24h_by_station(empty, locations).empty
+    assert data.pipeline_health(None, empty) is None
+    assert data.pipeline_health(pd.DataFrame(), empty) is None
+
+
+def test_health_with_no_successful_runs():
+    runs = pd.DataFrame([{"run_at": "2026-11-30T13:56:37Z", "status": "no_data"}])
+    health = data.pipeline_health(runs, data.empty_measurements())
+    assert (health["succeeded"], health["last_success"], health["completeness"]) == (0, None, None)

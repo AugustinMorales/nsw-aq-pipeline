@@ -108,7 +108,7 @@ On Render's free plan the dashboard goes to sleep after 15 minutes without visit
 - Python 3.11 or newer
 - No packages needed to run the pipeline (standard library only)
 - `streamlit`, `plotly`, `pandas` for the dashboard (`dashboard/requirements.txt`)
-- `pytest` and `pandas` for the tests (`requirements-dev.txt`)
+- `pytest` and `pytest-cov`, plus the dashboard packages, for the tests (`requirements-dev.txt`)
 - No API key
 
 ## Usage
@@ -134,7 +134,26 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The tests use real API responses saved in `tests/fixtures/`, so they need no network access.
+To see which lines the tests cover:
+
+```
+python -m pytest --cov=nsw_pipeline --cov=dashboard --cov-report=term-missing
+```
+
+The 131 tests cover 98% of the code and need no network access. They use real API responses saved in `tests/fixtures/`:
+
+| Tests | What they check |
+| --- | --- |
+| `test_normalize.py` | Time zone and unit conversion, which records are skipped, every reason a reading is rejected |
+| `test_storage.py` | Duplicate protection, blanks never overwriting values, atomic writes, line endings, completeness |
+| `test_client.py` | Retries, splitting requests, the time budget, failed pieces not losing the rest of a run |
+| `test_run.py` | Whole runs with a simulated NSW service: success, partial, failed, no data, interrupted, the midnight fix |
+| `test_real_runs.py` | Replays the two real responses from 4 November 2026 (`tests/fixtures/nov4/`): blanks never erase readings, repeated readings never change, Rozelle PM10 keeps 31 of 33 hours, 96.8% completeness |
+| `test_dashboard.py` | The dashboard's calculations, region filters, and loading data over the web as the deployed site does |
+| `test_dashboard_app.py` | The dashboard page loads, shows its numbers and charts, responds to filters, and explains missing or unreachable data |
+| `test_edge_cases.py` | The report's less common output, and unexpected responses from the NSW service |
+
+GitHub runs all of them on every push (`.github/workflows/tests.yml`) and prints the coverage in the run log.
 
 ## Files
 
@@ -147,7 +166,7 @@ The tests use real API responses saved in `tests/fixtures/`, so they need no net
 | `nsw_pipeline/report.py` | Monitoring report |
 | `dashboard/app.py`, `dashboard/data.py` | Web dashboard and its calculations |
 | `render.yaml`, `.streamlit/config.toml` | Dashboard deployment and settings |
-| `tests/` | Tests, with saved API responses in `tests/fixtures/` |
+| `tests/` | Tests, with saved API responses in `tests/fixtures/` (including the two 4 November runs in `tests/fixtures/nov4/`) |
 | `.github/workflows/collect.yml` | Scheduled collection every 3 hours |
 | `.github/workflows/tests.yml` | Runs the tests on every push |
 | `data/` | Collected measurements, station list (`locations.csv`), rejected records, and the run log |

@@ -13,4 +13,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
-      - run: python -m pytest
+      - run: python -m pytest --cov=nsw_pipeline --cov=dashboard --cov-report=term-missing
