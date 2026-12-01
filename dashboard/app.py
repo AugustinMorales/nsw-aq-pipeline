@@ -33,7 +33,9 @@ MUTED = "#898781"
 BLUE_RAMP = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
 
 
-@st.cache_data(ttl=15 * 60, show_spinner="Loading the latest data...")
+# cache_resource keeps one shared copy of the data; cache_data would hand each
+# page refresh its own copy, doubling memory. The page never modifies the data.
+@st.cache_resource(ttl=15 * 60, show_spinner="Loading the latest data...")
 def load_all():
     """Everything the dashboard needs, refreshed at most every 15 minutes."""
     measurements = data.load_measurements(LOAD_DAYS)

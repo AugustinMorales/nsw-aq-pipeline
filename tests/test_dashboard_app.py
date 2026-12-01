@@ -38,7 +38,7 @@ def build_recent_data(data_dir):
 
 def open_app(monkeypatch, source):
     monkeypatch.setenv("DATA_BASE_URL", str(source))
-    st.cache_data.clear()  # the page caches its data; start fresh each test
+    st.cache_resource.clear()  # the page caches its data; start fresh each test
     return AppTest.from_file(APP, default_timeout=60).run()
 
 

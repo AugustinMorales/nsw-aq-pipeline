@@ -55,8 +55,9 @@ def data_source():
     return os.environ.get("DATA_BASE_URL", "").rstrip("/") or str(REPO_ROOT / "data")
 
 
-def read_csv(name, source=None, timeout_s=30):
-    """Read one CSV (e.g. "runs.csv") from the source. Returns None if it doesn't exist."""
+def read_csv(name, source=None, timeout_s=30, usecols=None):
+    """Read one CSV (e.g. "runs.csv") from the source. Returns None if it doesn't exist.
+    usecols limits which columns are kept, to save memory."""
     source = source or data_source()
     if source.startswith(("http://", "https://")):
         try:
@@ -66,9 +67,9 @@ def read_csv(name, source=None, timeout_s=30):
             if err.code == 404:
                 return None
             raise
-        return pd.read_csv(io.StringIO(text))
+        return pd.read_csv(io.StringIO(text), usecols=usecols)
     path = Path(source) / name
-    return pd.read_csv(path) if path.exists() else None
+    return pd.read_csv(path, usecols=usecols) if path.exists() else None
 
 
 def load_measurements(days, source=None, today=None):
@@ -76,25 +77,33 @@ def load_measurements(days, source=None, today=None):
     today = today or datetime.now(timezone.utc).date()
     names = [f"measurements/{today - timedelta(days=i)}.csv" for i in range(days + 1)]
     with ThreadPoolExecutor(max_workers=8) as pool:
-        frames = [f for f in pool.map(lambda n: read_csv(n, source), names) if f is not None]
+        frames = [f for f in pool.map(lambda n: read_csv(n, source, usecols=COLUMNS), names)
+                  if f is not None]
     if not frames:
         return empty_measurements()
     return prepare_measurements(pd.concat(frames, ignore_index=True))
 
 
+# The only measurement columns the dashboard uses. The other columns (source
+# values, units, fetch times) are for tracing data back to NSW; leaving them
+# out keeps a month of data well inside Render's 512 MB free-plan limit.
+COLUMNS = ["location_id", "location_name", "latitude", "longitude", "parameter", "value", "datetime_to"]
+
+
 def empty_measurements():
-    return prepare_measurements(pd.DataFrame(columns=[
-        "location_id", "location_name", "latitude", "longitude",
-        "parameter", "value", "unit", "datetime_from", "datetime_to"]))
+    return prepare_measurements(pd.DataFrame(columns=COLUMNS))
 
 
 def prepare_measurements(df):
-    """Parse times and numbers; add the hour in Sydney local time."""
-    df = df.copy()
+    """Keep the needed columns in compact types; parse times; add the hour in Sydney time."""
+    df = df[COLUMNS].copy()
+    # Names and codes repeat on every row: store each distinct value once
+    for col in ("location_id", "location_name", "parameter"):
+        df[col] = df[col].astype("category")
     df["datetime_to"] = pd.to_datetime(df["datetime_to"], utc=True)
     df["value"] = pd.to_numeric(df["value"], errors="coerce")
-    df["latitude"] = pd.to_numeric(df["latitude"], errors="coerce")
-    df["longitude"] = pd.to_numeric(df["longitude"], errors="coerce")
+    df["latitude"] = pd.to_numeric(df["latitude"], errors="coerce").astype("float32")
+    df["longitude"] = pd.to_numeric(df["longitude"], errors="coerce").astype("float32")
     df = df.dropna(subset=["value"])
     # The value covers the hour *ending* at datetime_to; label it by its start
     df["hour_local"] = (df["datetime_to"] - pd.Timedelta(hours=1)).dt.tz_convert(LOCAL_TZ)
@@ -152,7 +161,7 @@ def hourly_average(df):
     """Average across stations for each hour, with the number of stations reporting."""
     if df.empty:
         return pd.DataFrame(columns=["hour_local", "mean", "stations"])
-    out = (df.groupby("hour_local")
+    out = (df.groupby("hour_local", observed=True)
              .agg(mean=("value", "mean"), stations=("location_id", "nunique"))
              .reset_index()
              .sort_values("hour_local"))
@@ -164,7 +173,7 @@ def daily_station_means(df):
     if df.empty:
         return pd.DataFrame(columns=["day", "location_id", "location_name", "mean", "hours"])
     df = df.assign(day=df["hour_local"].dt.date)
-    out = (df.groupby(["day", "location_id", "location_name"])
+    out = (df.groupby(["day", "location_id", "location_name"], observed=True)
              .agg(mean=("value", "mean"), hours=("value", "size"))
              .reset_index())
     return out[out["hours"] >= MIN_HOURS_PER_DAY].sort_values(["day", "location_name"])
@@ -186,7 +195,7 @@ def last_24h_by_station(df, locations):
                                      "latitude", "longitude"])
     end = df["datetime_to"].max()
     recent = df[df["datetime_to"] > end - pd.Timedelta(hours=24)]
-    out = (recent.groupby(["location_id", "location_name"])
+    out = (recent.groupby(["location_id", "location_name"], observed=True)
                  .agg(mean=("value", "mean"), hours=("value", "size"))
                  .reset_index())
     coords = locations[["location_id", "latitude", "longitude"]]
@@ -204,7 +213,7 @@ def fast_completeness(measurements):
     if measurements.empty:
         return 0, 0
     per_series = (measurements.drop_duplicates(["location_id", "parameter", "datetime_to"])
-                  .groupby(["location_id", "parameter"])["datetime_to"]
+                  .groupby(["location_id", "parameter"], observed=True)["datetime_to"]
                   .agg(["min", "max", "count"]))
     spans = (per_series["max"] - per_series["min"]) // pd.Timedelta(hours=1) + 1
     return int(per_series["count"].sum()), int(spans.sum())
