@@ -117,3 +117,4 @@ run_at,status,window_start,window_end_exclusive,sites_requested,records_fetched,
 2026-12-19T21:27:53Z,partial,2026-12-19,2026-12-21,60,10224,3820,0,2783,3621,3,693,0,3127,1722.7,"3 request(s) failed; first: PM2.5, sites 795-99801 (20): skipped, run exceeded 1500s time budget"
 2026-12-20T05:15:51Z,success,2026-12-19,2026-12-21,60,12912,7829,0,2662,2421,0,1804,0,6025,965.9,
 2026-12-20T12:34:42Z,partial,2026-12-19,2026-12-21,60,11184,7866,0,2852,466,2,1184,0,6682,1514.8,"2 request(s) failed; first: SO2, sites 15-1007 (30): skipped, run exceeded 1500s time budget"
+2026-12-20T19:23:45Z,success,2026-12-20,2026-12-22,60,12912,5428,0,2373,5111,0,2316,0,3112,1035.7,
