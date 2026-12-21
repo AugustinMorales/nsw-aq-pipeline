@@ -120,3 +120,4 @@ run_at,status,window_start,window_end_exclusive,sites_requested,records_fetched,
 2026-12-20T19:23:45Z,success,2026-12-20,2026-12-22,60,12912,5428,0,2373,5111,0,2316,0,3112,1035.7,
 2026-12-21T00:29:04Z,success,2026-12-20,2026-12-22,60,12912,5872,0,3274,3766,0,1202,0,4670,1490.3,
 2026-12-21T10:50:59Z,success,2026-12-20,2026-12-22,60,12912,9838,0,1998,1076,0,2645,0,7193,942.4,
+2026-12-21T21:09:09Z,partial,2026-12-21,2026-12-23,60,4512,2325,0,589,1598,7,879,0,1446,1619.6,"7 request(s) failed; first: OZONE, sites 15-798 (30): get_Observations failed after 3 attempts: HTTP 502: The specified CGI application encountered an error and the server terminated the process."
