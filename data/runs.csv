@@ -151,3 +151,4 @@ run_at,status,window_start,window_end_exclusive,sites_requested,records_fetched,
 2026-12-30T23:44:32Z,success,2026-12-30,2027-01-01,60,12912,4681,0,4196,4035,0,1698,0,2983,1313.2,
 2026-12-31T06:45:16Z,success,2026-12-30,2027-01-01,60,12912,7263,0,3497,2152,0,3071,0,4192,1247.4,
 2026-12-31T17:19:25Z,success,2026-12-31,2027-01-02,60,12912,4362,0,2901,5649,0,1894,0,2468,930.9,
+2026-12-31T23:42:53Z,partial,2026-12-31,2027-01-02,60,8784,4381,0,1658,2745,4,1000,0,3381,1735.7,"4 request(s) failed; first: PM2.5, sites 15-760 (30): get_Observations failed after 3 attempts: HTTP 502: The specified CGI application encountered an error and the server terminated the process."
